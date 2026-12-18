@@ -1,0 +1,6 @@
+import {copy,plain,requireThat} from '../core/util.mjs';
+// The fourteen original and one additional user controls. Defaults are only materialized for an explicitly new profile.
+export const DEFAULT_SETTINGS=Object.freeze({detection:Object.freeze({auto:false,freq:1,fill:true,autoExtra:true,notifications:true}),injection:Object.freeze({enabled:true,catalog:true,window:8,maxChars:32000,unlimited:true,memoryEnabled:true,memoryChars:3000,memoryRecent:3,memoryRelevant:3}),motives:Object.freeze({enabled:true})});
+export function freshSettings(profileId){requireThat(typeof profileId==='string'&&profileId,'Профиль не найден.');return {profileId,...copy(DEFAULT_SETTINGS),injection:{...DEFAULT_SETTINGS.injection,pins:[]},motives:{...DEFAULT_SETTINGS.motives,paused:[]}};}
+// Do not write defaults to an existing profile merely because a settings screen is opened.
+export function settingsView(settings){requireThat(plain(settings),'Настройки не найдены.');const result={};for(const [section,fields] of Object.entries(DEFAULT_SETTINGS)){result[section]={};for(const [key,fallback] of Object.entries(fields)){const base=settings[section]?.[key];result[section][key]={base:copy(base),value:base===undefined?fallback:copy(base)};}}return result;}

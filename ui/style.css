@@ -181,3 +181,67 @@
  #npc-lib-panel .npc-lib-content{padding-right:8px!important;}
  #npc-lib-panel .npc-lib-btn:focus-visible,#npc-lib-panel summary:focus-visible,.npc-lib-new-toast button:focus-visible{outline:2px solid #9ed4c2!important;outline-offset:2px!important;}
 }
+
+/* 0.3.6-dev.2: hidden motives, compact dossier and opaque memory spoilers */
+#npc-lib-panel .npc-lib-motive-key{min-width:64px!important;display:inline-flex!important;align-items:center;justify-content:center;padding:6px 10px!important;flex:none!important;}
+#npc-lib-panel .npc-lib-motive-key[hidden]{display:none!important;}
+#npc-lib-panel .npc-lib-motive-settings{flex-wrap:nowrap!important;gap:10px!important;}
+#npc-lib-panel .npc-lib-motive-settings>svg{flex:none;color:#fff;}
+#npc-lib-panel .npc-lib-motive-settings>.npc-lib-toggle-field{flex:1;}
+#npc-lib-panel .npc-lib-dossier-top,#npc-lib-panel .npc-lib-dossier-chance-row{justify-content:space-between;flex-wrap:nowrap!important;}
+#npc-lib-panel .npc-lib-dossier-small{min-height:36px!important;padding:5px 9px!important;font-size:13px!important;}
+#npc-lib-panel .npc-lib-dossier-top>.npc-lib-dossier-small{min-width:38px;font-size:21px!important;}
+#npc-lib-panel .npc-lib-dossier-identity{flex-wrap:nowrap!important;gap:12px!important;overflow-wrap:anywhere;}
+#npc-lib-panel .npc-lib-dossier-identity h3{margin:0 0 3px!important;}
+#npc-lib-panel .npc-lib-dossier-identity .npc-lib-avatar{width:44px!important;height:54px!important;}
+#npc-lib-panel .npc-lib-dossier-prop{display:flex;flex-direction:column;gap:9px;padding:12px;background:#27282c;border-radius:9px;color:#fff;}
+#npc-lib-panel .npc-lib-dossier-prop-head{flex-wrap:nowrap!important;}
+#npc-lib-panel .npc-lib-dossier-prop-head>strong:first-child{flex:1;font-size:14px;min-width:0;}
+#npc-lib-panel .npc-lib-dossier-prop-head>strong:nth-child(2){white-space:nowrap;font-size:14px;}
+#npc-lib-panel .npc-lib-dossier-track{height:5px;background:#424046;border-radius:5px;}
+#npc-lib-panel .npc-lib-dossier-fill{height:100%;border-radius:5px;background:linear-gradient(90deg,#a92e50,#d64b70);box-shadow:0 0 7px #ce305e80;}
+#npc-lib-panel .npc-lib-dossier-fill[style*='width: 0%']{box-shadow:none;}
+#npc-lib-panel .npc-lib-dossier-chance{color:#e2819b;font-size:14px;}
+#npc-lib-panel .npc-lib-dossier-prop input[type=range]{accent-color:#d64b70;padding:0!important;border:0!important;background:transparent!important;}
+#npc-lib-panel .npc-lib-dossier-tabs{flex-wrap:nowrap!important;}
+#npc-lib-panel .npc-lib-dossier-tabs>.npc-lib-btn{flex:1;min-width:0;}
+#npc-lib-panel .npc-lib-dossier-tabs>.npc-lib-dossier-selected{border-color:#a92e50!important;background:#3a2932!important;}
+#npc-lib-panel .npc-lib-dossier-goal{display:flex;flex-direction:column;gap:5px;padding:12px 2px;border-bottom:1px solid #424046;overflow-wrap:anywhere;}
+#npc-lib-panel .npc-lib-dossier-goal-label{color:#df7894!important;font-size:11px!important;font-weight:600;}
+#npc-lib-panel .npc-lib-dossier-goal-text{color:#fff;font-size:17px;line-height:1.35;white-space:pre-wrap;}
+#npc-lib-panel .npc-lib-dossier-actions{justify-content:flex-end;gap:5px!important;}
+#npc-lib-panel .npc-lib-dossier-empty{text-align:center;padding:24px 4px;}
+#npc-lib-panel .npc-lib-memory-spoiler{display:block!important;width:100%!important;height:58px!important;min-height:44px!important;border:0!important;border-radius:6px!important;cursor:pointer!important;touch-action:manipulation!important;background-color:#38383f!important;background-image:radial-gradient(circle at 2px 3px,#a6a3ad99 0.8px,transparent 1.5px),radial-gradient(circle at 6px 8px,#c6c3cf66 0.7px,transparent 1.4px),radial-gradient(circle at 11px 4px,#8e8b9666 1px,transparent 1.8px)!important;background-size:13px 11px,17px 13px,19px 17px!important;}
+#npc-lib-panel .npc-lib-memory-spoiler:focus-visible{outline:2px solid #d64b70!important;outline-offset:2px;}
+.npc-lib-new-toast.npc-lib-motive-error{background:#302629!important;border-color:#a94556!important;align-items:center!important;}
+.npc-lib-motive-error button{border-color:#a94556!important;color:#eee!important;}
+
+/* Resume motives: one full-screen page, no hidden results or intention details. */
+.npc-lib-resume-dialog { box-sizing:border-box; position:fixed; inset:0; margin:auto; width:calc(100% - 16px); height:calc(100% - 16px); max-width:760px; max-height:100%; overflow:auto; background:var(--SmartThemeBlurTintColor,#202124); color:var(--SmartThemeBodyColor,#eee); border:2px solid #b33a50; border-radius:12px; padding:16px; }
+.npc-lib-resume-dialog::backdrop {background:rgba(0,0,0,.65)}
+.npc-lib-resume-dialog h2 {margin:0 0 8px;color:#e47b91}
+.npc-lib-resume-list {display:grid;gap:8px;margin:14px 0}
+.npc-lib-resume-list h3 {margin:8px 0 0}
+.npc-lib-resume-choice[aria-pressed="true"] {background:#a92e50;color:white;border-color:#d64b70}
+.npc-lib-resume-choice {flex:1;font-size:.85em;min-width:0;padding:6px 4px;}
+
+/* beta.2: consistent settings row and right-aligned dossier key. */
+#npc-lib-panel .npc-lib-editor-nav{justify-content:space-between!important;flex-wrap:nowrap!important;width:100%!important;}
+#npc-lib-panel .npc-lib-editor-nav[hidden]{display:none!important;}
+/* beta.3: compact key, independent of the regular 44px button minimum. */
+#npc-lib-panel .npc-lib-editor-nav .npc-lib-motive-key{margin-left:auto!important;align-self:center!important;width:52px!important;min-width:52px!important;max-width:52px!important;height:34px!important;min-height:34px!important;max-height:34px!important;padding:0!important;border-radius:8px!important;flex:0 0 52px!important;}
+#npc-lib-panel .npc-lib-editor-nav .npc-lib-motive-key>svg{display:block!important;width:36px!important;height:17px!important;min-width:0!important;max-width:100%!important;flex:none!important;}
+#npc-lib-panel .npc-lib-motive-settings{display:flex!important;flex-direction:row!important;align-items:center!important;justify-content:space-between!important;min-height:51px!important;gap:8px!important;padding:12px!important;border:1px solid #50535d!important;border-radius:10px!important;background:#292b32!important;}
+#npc-lib-panel .npc-lib-motive-settings>span{font:600 15px/1.4 system-ui,sans-serif!important;flex:1 1 auto!important;min-width:0!important;}
+#npc-lib-panel .npc-lib-motive-settings>svg{width:37px!important;height:20px!important;flex:none!important;color:#f1f1f3!important;}
+
+#npc-lib-panel .npc-lib-prop-preview{padding:9px;border:1px solid #79505c;border-radius:8px;overflow-wrap:anywhere;}
+#npc-lib-panel .npc-lib-prop-preview p{margin:8px 0;white-space:pre-wrap;}
+
+/* Performance diagnostics: read-only, narrow screens. */
+.npc-lib-perf-text{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;font-size:.86em;line-height:1.55;margin:.35em 0 .75em;user-select:text;}
+
+#npc-lib-panel .npc-lib-resume-review{border:2px solid #b33a50;border-radius:12px;padding:12px;min-height:60vh;box-sizing:border-box;}
+#npc-lib-panel .npc-lib-resume-review h3{margin:8px 0;}
+#npc-lib-panel .npc-lib-goal-head{justify-content:space-between;align-items:center;}
+#npc-lib-panel .npc-lib-goal-date{margin-left:auto;white-space:nowrap;opacity:.75;}

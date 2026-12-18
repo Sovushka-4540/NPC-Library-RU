@@ -1,17 +1,13 @@
 {
-  "display_name": "Библиотека NPC",
-  "loading_order": 100,
-  "requires": [],
-  "optional": [],
-  "js": "index-0.3.5.js",
-  "css": "style-0.3.5.css",
-  "author": "NPC Library",
-  "version": "0.3.5",
-  "minimum_client_version": "1.18.0",
-  "auto_update": false,
-  "hooks": {
-    "activate": "onActivate",
-    "disable": "onDisable"
-  },
-  "generate_interceptor": "npcLibraryRuInject"
+ "display_name":"Библиотека NPC",
+ "loading_order":100,
+ "requires":[],"optional":[],
+ "js":"index-0.4.0.js",
+ "css":"ui/style.css",
+ "author":"NPC Library",
+ "version":"0.4.0",
+ "minimum_client_version":"1.18.0",
+ "auto_update":false,
+ "hooks":{"activate":"onActivate","disable":"onDisable"},
+ "generate_interceptor":"npcLibraryRuV040Inject"
 }
