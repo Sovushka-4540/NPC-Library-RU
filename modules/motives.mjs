@@ -1,4 +1,5 @@
-// Beta.7 domain protocol reused intact. This adapter does not touch the DOM or own network requests.
+import {sourceStamp} from './stamps.mjs';
+// Beta.7 domain adapter. This adapter does not touch the DOM or own network requests.
 import {copy,isDeepEqual,requireThat} from '../core/util.mjs';
 import {worldFor} from '../host/tavern.mjs';
 import {extractModelObject} from './profiles.mjs';
@@ -42,8 +43,8 @@ function reviewFor(e,j,w){
 }
 // Plan uses the same candidate windows, rotation and limits as Beta.7.
 export function prepareMotive(e,job,includeReview=true){const w=e.library.worlds.find(x=>x.id===job.world),s={world:job.world,story:job.story};if(!w||!available(e,s))return null;
- const chat=job.chat.slice(0,job.anchor.index+1),recent=relevantMessages(chat).slice(-4),latest=recent.at(-1)?.mes??'',indices=recent.map(m=>indexText(m.mes));if(!latest)return null;
- const snapshot=scopedGoals(e.library,s),active=snapshot.filter(g=>g.status==='active');const candidates=active.filter(g=>{const n=w.npcs.find(n=>n.id===g.npcId);return n&&mentionIndex(n,indices)>=0;});const relevant=w.npcs.filter(n=>mentionIndex(n,indices)>=0);const newMention=relevant.some(n=>mentionIndex(n,[indices.at(-1)])>=0&&mentionIndex(n,indices.slice(0,-1))<0);const reserve=relevantMessages(chat).filter(m=>!m.is_user).length%4===0;const discoveryRecent=reserve?relevantMessages(chat).slice(-8):recent;const discoveryIndices=discoveryRecent.map(m=>indexText(m.mes)),discoveryEvidence=reserve?discoveryRecent.filter(m=>!m.is_user).map(m=>m.mes.slice(-2200)):[];
+ const chat=job.chat.slice(0,job.anchor.index+1),history=relevantMessages(chat),recent=history.slice(-4),latest=recent.at(-1)?.mes??'',indices=recent.map(m=>indexText(m.mes));if(!latest)return null;
+ const snapshot=scopedGoals(e.library,s),active=snapshot.filter(g=>g.status==='active');const candidates=active.filter(g=>{const n=w.npcs.find(n=>n.id===g.npcId);return n&&mentionIndex(n,indices)>=0;});const relevant=w.npcs.filter(n=>mentionIndex(n,indices)>=0);const newMention=relevant.some(n=>mentionIndex(n,[indices.at(-1)])>=0&&mentionIndex(n,indices.slice(0,-1))<0);const reserve=history.filter(m=>!m.is_user).length%4===0;const discoveryRecent=reserve?history.slice(-8):recent;const discoveryIndices=discoveryRecent.map(m=>indexText(m.mes)),discoveryEvidence=reserve?discoveryRecent.filter(m=>!m.is_user).map(m=>m.mes.slice(-2200)):[];
  const rotate=xs=>{const off=xs.length>6?job.anchor.index%xs.length:0;return [...xs.slice(off),...xs.slice(0,off)].slice(0,6);};const eligible=(reserve?w.npcs.filter(n=>mentionIndex(n,discoveryIndices)>=0):relevant).filter(n=>!validPropensity(n.motivePropensity)||active.filter(g=>g.npcId===n.id).length<3);const discovery=candidates.length||newMention||reserve?rotate(eligible):[];
  const review=includeReview?reviewFor(e,job,w):null;
  const offscreen=rotate(active.filter(g=>g.intent?.status==='active'&&(reserve||candidates.includes(g)||relevant.some(n=>mentionIndex(n,[indexText([g.intent.text,g.intent.tactic,g.intent.conditions].join(' '))])>=0))));if(!candidates.length&&!discovery.length&&!offscreen.length&&!review)return null;
@@ -53,7 +54,7 @@ export function prepareMotive(e,job,includeReview=true){const w=e.library.worlds
  const last=archive?.at(-1);
  return {id,npcId,text,intent,...(!intent&&last?{lastStep:{text:last.text,status:last.status,result:last.result}}:{})};
 }),npcs:contextNpcs.map(n=>({id:n.id,name:n.name,aliases:n.aliases,character:n.character,speech:n.speech})),player:job.player,knowledge,...(discovery.length?{discovery:discovery.map(n=>({npcId:n.id,propensity:n.motivePropensity??null,goals:[...snapshot.filter(g=>g.npcId===n.id&&g.status==='active'),...snapshot.filter(g=>g.npcId===n.id&&g.status!=='active').slice(-10)].map(g=>({text:g.text,status:g.status})),previousBases:bases.filter(b=>b.npcId===n.id).slice(-20).map(b=>b.basis)}))}:{}),...(discovery.length&&reserve?{discoveryEvidence}:{}),...(offscreen.length?{offscreenCandidates:offscreen.map(g=>({id:g.id,npcId:g.npcId,text:g.text,intent:g.intent,previousOffscreenBases:offBases.filter(b=>b.npcId===g.npcId).slice(-20).map(b=>b.basis)})),...(reserve?{offscreenEvidence:discoveryEvidence}:{})}:{}),context:(reserve&&offscreen.length?discoveryRecent:recent).slice(0,-1).map(m=>({role:m.is_user?'Игрок':'Рассказчик',text:m.mes.slice(-6000)})),latest};
- return {review:review?copy(review.saved):null,systemPrompt:RESULT_SYSTEM+(review?reviewRule:'')+(discovery.length?(discovery.some(n=>!validPropensity(n.motivePropensity))?DISCOVERY_SYSTEM:DISCOVERY_SYSTEM.replace(PROPENSITY_GUIDE,'Все склонности уже назначены: верни propensities: [].')):'')+(offscreen.length?OFFSCREEN_SYSTEM:''),prompt:JSON.stringify(payload),trimNames:false,snapshot:copy(snapshot),candidates:copy(candidates),discovery:copy(discovery),offscreen:copy(offscreen),bases:copy(bases),offBases:copy(offBases),knownIds:contextNpcs.map(n=>n.id),contextNpcs:copy(contextNpcs),latest,discoveryEvidence};}
+ return {stamp:sourceStamp({messages:history.slice(-5).map(m=>({text:m.mes}))}),review:review?copy(review.saved):null,systemPrompt:RESULT_SYSTEM+(review?reviewRule:'')+(discovery.length?(discovery.some(n=>!validPropensity(n.motivePropensity))?DISCOVERY_SYSTEM:DISCOVERY_SYSTEM.replace(PROPENSITY_GUIDE,'Все склонности уже назначены: верни propensities: [].')):'')+(offscreen.length?OFFSCREEN_SYSTEM:''),prompt:JSON.stringify(payload),trimNames:false,snapshot:copy(snapshot),candidates:copy(candidates),discovery:copy(discovery),offscreen:copy(offscreen),bases:copy(bases),offBases:copy(offBases),knownIds:contextNpcs.map(n=>n.id),contextNpcs:copy(contextNpcs),latest,discoveryEvidence};}
 // Preflight/capture and application are separate. A stale historical scene can still supply an observed result;
 // speculative creation and offscreen events are accepted only while the same scene is current.
 export function motiveHandler({idFactory=uid,random=Math.random,clock=()=>Date.now(),isCurrent=()=>true}={}){return {
@@ -99,6 +100,14 @@ export function motiveHandler({idFactory=uid,random=Math.random,clock=()=>Date.n
  }
  if(current){
  if(obj.offscreen!=null)try{const touched=new Set(obj.updates.map(u=>live.find(g=>g.id===u.goalId)?.npcId).filter(Boolean));const eligible=p.offscreen.filter(g=>!touched.has(g.npcId));if(!obj.offscreen.participants?.some(id=>touched.has(id))&&eligible.every(g=>isDeepEqual(offscreenBases(e.library,s,g.npcId),p.offBases.filter(b=>b.npcId===g.npcId))))commands.push(...offscreenCommands(obj.offscreen,eligible,p.offBases,[p.latest,...p.discoveryEvidence],known,obj.updates,idFactory,random,clock()));}catch{/* reject malformed offscreen independently */}}
+ if(commands.some(c=>c.type==='memory')){
+ // Resolve story time from the verified scene before committing the result and its undo record.
+ const stamp=p.stamp;
+ for(const c of commands)if(c.type==='memory'){
+  c.record.eventDate=stamp.date;
+  c.record.eventTime=stamp.time;
+ }
+ }
  if(commands.length)e.library=automaticMotiveTransaction(e.library,s,j.anchor,commands,live);
  }};}
 export function captureMotive(e,{info,chat,messages,reason,idFactory=uid,clock=()=>Date.now(),player=''}){const w=worldFor(e.library,info);if(!w||!info.story)return 0;const s={world:w.id,story:info.story};const marks=fingerprints(chat),a=anchor(chat,marks);const seen=e.motiveSeen??=[];const prior=seen.find(x=>sameScope(x,s));

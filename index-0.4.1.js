@@ -1,6 +1,6 @@
 import {connectRuntime} from './host/runtime.mjs';
 import {resolveProfile} from './host/first-run.mjs';
-const VERSION='0.4.0';
+const VERSION='0.4.1';
 let runtime=null,starting=null,active=false,epoch=0,readySubscription=null,releaseLease=null;
 const context=()=>globalThis.SillyTavern.getContext();
 function report(error){console.error('[Библиотека NPC]',error);}
