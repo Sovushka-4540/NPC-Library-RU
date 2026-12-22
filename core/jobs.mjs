@@ -51,7 +51,7 @@ export function createDispatcher({store,lock,host,handlers,clock=()=>Date.now(),
    if(!host.available()||host.jobAvailable&&!host.jobAvailable(j,preflight)){
     await store.dispatch(command(e,`defer:${j.id}:${attempt}`),n=>{const x=n.jobs.find(x=>x.id===j.id);if(x?.attempt===attempt&&x.status==='running')x.status='ready';});return 'host-busy';}
    if(!host.sourceValid(j,preflight))throw new Error('Source changed before request');
-   errorStage='request';const raw=prepared.skip===true?null:await timing.request(measurement,prepared,()=>host.generate(prepared));errorStage='parse';let result;try{result=prepared.skip===true?null:h.parse(raw);}catch(err){
+   errorStage='request';const raw=prepared.skip===true?null:await timing.request(measurement,prepared,()=>host.generate(prepared));errorStage='parse';let result;try{result=prepared.skip===true?null:j.kind==='motive'?h.parse(raw,prepared):h.parse(raw);}catch(err){
     // One retry for malformed automatic scan output only; transport has already returned.
     if(j.kind!=='scan'||j.origin==='manual'||!(err instanceof SyntaxError)||j.autoParseRetry===true)throw err;
     await store.dispatch(command(e,`auto-parse-retry:${j.id}:${attempt}`),n=>{const x=n.jobs.find(x=>x.id===j.id);requireThat(x?.attempt===attempt&&x.status==='running','Job invalidated');x.autoParseRetry=true;x.status='ready';});return 'retry-ready';
@@ -60,6 +60,6 @@ export function createDispatcher({store,lock,host,handlers,clock=()=>Date.now(),
   }catch(err){const latest=await store.read();if(latest.generation!==e.generation)return 'invalidated';await store.dispatch(command(e,`fail:${j.id}:${attempt}`),n=>{const x=n.jobs.find(x=>x.id===j.id);if(x?.attempt===attempt){x.status='failed';x.errorStage=errorStage;x.error=String(err?.message??err).slice(0,200);}});return 'failed';}
   }
  });}finally{running=false;}}
- async function retry(id){const e=await store.read();const j=e.jobs.find(x=>x.id===id);requireThat(j?.status==='failed','Job is not failed');return store.dispatch(command(e,`retry:${id}:${j.attempt}`),n=>{const x=n.jobs.find(x=>x.id===id);requireThat(x?.status==='failed'&&x.attempt===j.attempt,'Job changed');x.status='ready';delete x.error;delete x.errorStage;});}
+ async function retry(id){const e=await store.read();const j=e.jobs.find(x=>x.id===id);requireThat(j?.status==='failed','Job is not failed');return store.dispatch(command(e,`retry:${id}:${j.attempt}`),n=>{const x=n.jobs.find(x=>x.id===id);requireThat(x?.status==='failed'&&x.attempt===j.attempt,'Job changed');if(x.kind==='motive'&&x.errorStage==='parse')x.previousParseError=x.error;x.status='ready';delete x.error;delete x.errorStage;});}
  return {enqueue,runOne,retry,measurements:timing.read};
 }

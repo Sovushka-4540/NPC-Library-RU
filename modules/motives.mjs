@@ -2,7 +2,7 @@ import {sourceStamp} from './stamps.mjs';
 // Beta.7 domain adapter. This adapter does not touch the DOM or own network requests.
 import {copy,isDeepEqual,requireThat} from '../core/util.mjs';
 import {worldFor} from '../host/tavern.mjs';
-import {extractModelObject} from './profiles.mjs';
+import {parseMotive,formatRule} from './motive-response.mjs';
 import {contextConfig,indexText,mentionIndex,selectMemoryEvents} from './context.mjs';
 import {scopedGoals,goalProbability,validPropensity,manualGoal,automaticMotiveTransaction,rollbackMotives} from './motives-core.mjs';
 import {RESULT_SYSTEM,DISCOVERY_SYSTEM,OFFSCREEN_SYSTEM,PROPENSITY_GUIDE,messageFingerprint,resultCommands,goalBases,initialPropensities,validateDiscovery,discoveryCommands,offscreenBases,offscreenCommands,motiveContext} from './motives-ai.mjs';
@@ -36,15 +36,33 @@ function reviewFor(e,j,w){
  if(!npc||npc.name!==saved.name||!motiveSourceValid(saved,j.chat))return null;
  const bases=goalBases(e.library,j,npc.id);
  const goals=scopedGoals(e.library,j,npc.id);
- const source=relevantMessages(j.chat.slice(0,saved.anchor.index+1)).slice(-8).filter(m=>!m.is_user).map(m=>m.mes);
+ const source=turnWindow(relevantMessages(j.chat.slice(0,saved.anchor.index+1))).filter(m=>!m.is_user).map(m=>m.mes);
  if(!source.some(text=>text.includes(saved.proposal.evidence)))return null;
  if(!validateDiscovery(saved.proposal,[npc],goals,bases,source).length)return null;
  return {saved,npc};
 }
-// Plan uses the same candidate windows, rotation and limits as Beta.7.
+// Cover four narrator turns even when a player writes multiple messages.
+function turnWindow(history){
+ let count=0;
+ for(let i=history.length-1;i>=0;i--){
+  if(!history[i].is_user&&++count===5)return history.slice(i+1);
+ }
+ return history;
+}
+function precedingPlayer(history){
+ const texts=[];
+ for(let i=history.length-2;i>=0&&history[i].is_user;i--)texts.unshift(history[i].mes);
+ return texts;
+}
 export function prepareMotive(e,job,includeReview=true){const w=e.library.worlds.find(x=>x.id===job.world),s={world:job.world,story:job.story};if(!w||!available(e,s))return null;
  const chat=job.chat.slice(0,job.anchor.index+1),history=relevantMessages(chat),recent=history.slice(-4),latest=recent.at(-1)?.mes??'',indices=recent.map(m=>indexText(m.mes));if(!latest)return null;
- const snapshot=scopedGoals(e.library,s),active=snapshot.filter(g=>g.status==='active');const candidates=active.filter(g=>{const n=w.npcs.find(n=>n.id===g.npcId);return n&&mentionIndex(n,indices)>=0;});const relevant=w.npcs.filter(n=>mentionIndex(n,indices)>=0);const newMention=relevant.some(n=>mentionIndex(n,[indices.at(-1)])>=0&&mentionIndex(n,indices.slice(0,-1))<0);const reserve=history.filter(m=>!m.is_user).length%4===0;const discoveryRecent=reserve?history.slice(-8):recent;const discoveryIndices=discoveryRecent.map(m=>indexText(m.mes)),discoveryEvidence=reserve?discoveryRecent.filter(m=>!m.is_user).map(m=>m.mes.slice(-2200)):[];
+ const playerEvidence=precedingPlayer(history);
+ const window=turnWindow(history);
+ const expanded=window.slice(0,-recent.length).map(m=>indexText(m.mes)).concat(indices);
+ const snapshot=scopedGoals(e.library,s),active=snapshot.filter(g=>g.status==='active');const candidates=active.filter(g=>{const n=w.npcs.find(n=>n.id===g.npcId);return n&&mentionIndex(n,expanded)>=0;});const relevant=w.npcs.filter(n=>mentionIndex(n,indices)>=0);const newMention=relevant.some(n=>mentionIndex(n,[indices.at(-1)])>=0&&mentionIndex(n,indices.slice(0,-1))<0);const reserve=history.filter(m=>!m.is_user).length%4===0;const wider=reserve||candidates.some(g=>!relevant.some(n=>n.id===g.npcId));
+ const visible=wider?window:history.slice(-Math.max(4,playerEvidence.length+1));
+ const discoveryIndices=reserve?expanded:indices;
+ const discoveryEvidence=reserve?window.filter(m=>!m.is_user).map(m=>m.mes):[];
  const rotate=xs=>{const off=xs.length>6?job.anchor.index%xs.length:0;return [...xs.slice(off),...xs.slice(0,off)].slice(0,6);};const eligible=(reserve?w.npcs.filter(n=>mentionIndex(n,discoveryIndices)>=0):relevant).filter(n=>!validPropensity(n.motivePropensity)||active.filter(g=>g.npcId===n.id).length<3);const discovery=candidates.length||newMention||reserve?rotate(eligible):[];
  const review=includeReview?reviewFor(e,job,w):null;
  const offscreen=rotate(active.filter(g=>g.intent?.status==='active'&&(reserve||candidates.includes(g)||relevant.some(n=>mentionIndex(n,[indexText([g.intent.text,g.intent.tactic,g.intent.conditions].join(' '))])>=0))));if(!candidates.length&&!discovery.length&&!offscreen.length&&!review)return null;
@@ -53,25 +71,41 @@ export function prepareMotive(e,job,includeReview=true){const w=e.library.worlds
  const payload={...(review?{delayedGoal:review.saved.proposal,sinceProposal:relevantMessages(chat.slice(review.saved.anchor.index+1)).map(m=>({role:m.is_user?'Игрок':'Рассказчик',text:m.mes})),ownerGoals:snapshot.filter(g=>g.npcId===review.npc.id).map(g=>({text:g.text,status:g.status}))}:{}),goals:candidates.map(({id,npcId,text,intent,archive})=>{
  const last=archive?.at(-1);
  return {id,npcId,text,intent,...(!intent&&last?{lastStep:{text:last.text,status:last.status,result:last.result}}:{})};
-}),npcs:contextNpcs.map(n=>({id:n.id,name:n.name,aliases:n.aliases,character:n.character,speech:n.speech})),player:job.player,knowledge,...(discovery.length?{discovery:discovery.map(n=>({npcId:n.id,propensity:n.motivePropensity??null,goals:[...snapshot.filter(g=>g.npcId===n.id&&g.status==='active'),...snapshot.filter(g=>g.npcId===n.id&&g.status!=='active').slice(-10)].map(g=>({text:g.text,status:g.status})),previousBases:bases.filter(b=>b.npcId===n.id).slice(-20).map(b=>b.basis)}))}:{}),...(discovery.length&&reserve?{discoveryEvidence}:{}),...(offscreen.length?{offscreenCandidates:offscreen.map(g=>({id:g.id,npcId:g.npcId,text:g.text,intent:g.intent,previousOffscreenBases:offBases.filter(b=>b.npcId===g.npcId).slice(-20).map(b=>b.basis)})),...(reserve?{offscreenEvidence:discoveryEvidence}:{})}:{}),context:(reserve&&offscreen.length?discoveryRecent:recent).slice(0,-1).map(m=>({role:m.is_user?'Игрок':'Рассказчик',text:m.mes.slice(-6000)})),latest};
- return {stamp:sourceStamp({messages:history.slice(-5).map(m=>({text:m.mes}))}),review:review?copy(review.saved):null,systemPrompt:RESULT_SYSTEM+(review?reviewRule:'')+(discovery.length?(discovery.some(n=>!validPropensity(n.motivePropensity))?DISCOVERY_SYSTEM:DISCOVERY_SYSTEM.replace(PROPENSITY_GUIDE,'Все склонности уже назначены: верни propensities: [].')):'')+(offscreen.length?OFFSCREEN_SYSTEM:''),prompt:JSON.stringify(payload),trimNames:false,snapshot:copy(snapshot),candidates:copy(candidates),discovery:copy(discovery),offscreen:copy(offscreen),bases:copy(bases),offBases:copy(offBases),knownIds:contextNpcs.map(n=>n.id),contextNpcs:copy(contextNpcs),latest,discoveryEvidence};}
+}),npcs:contextNpcs.map(n=>({id:n.id,name:n.name,aliases:n.aliases,character:n.character,speech:n.speech})),player:job.player,knowledge,...(discovery.length?{discovery:discovery.map(n=>({npcId:n.id,propensity:n.motivePropensity??null,goals:[...snapshot.filter(g=>g.npcId===n.id&&g.status==='active'),...snapshot.filter(g=>g.npcId===n.id&&g.status!=='active').slice(-10)].map(g=>({text:g.text,status:g.status})),previousBases:bases.filter(b=>b.npcId===n.id).slice(-20).map(b=>b.basis)}))}:{}),...(offscreen.length?{offscreenCandidates:offscreen.map(g=>({id:g.id,npcId:g.npcId,text:g.text,intent:g.intent,previousOffscreenBases:offBases.filter(b=>b.npcId===g.npcId).slice(-20).map(b=>b.basis)}))}:{}),reserve,context:visible.slice(0,-1).map(m=>({role:m.is_user?'Игрок':'Рассказчик',text:m.mes})),latest};
+ return {playerEvidence,stamp:sourceStamp({messages:history.slice(-5).map(m=>({text:m.mes}))}),review:review?copy(review.saved):null,systemPrompt:RESULT_SYSTEM+(review?reviewRule:'')+(discovery.length?(discovery.some(n=>!validPropensity(n.motivePropensity))?DISCOVERY_SYSTEM:DISCOVERY_SYSTEM.replace(PROPENSITY_GUIDE,'Все склонности уже назначены: верни propensities: [].')):'')+(offscreen.length?OFFSCREEN_SYSTEM:''),prompt:JSON.stringify(payload),trimNames:false,snapshot:copy(snapshot),candidates:copy(candidates),discovery:copy(discovery),offscreen:copy(offscreen),bases:copy(bases),offBases:copy(offBases),knownIds:contextNpcs.map(n=>n.id),contextNpcs:copy(contextNpcs),latest,discoveryEvidence};}
 // Preflight/capture and application are separate. A stale historical scene can still supply an observed result;
 // speculative creation and offscreen events are accepted only while the same scene is current.
+// Only isolate fully identified, independent owners. A shared memory,
+ // duplicate goal or ambiguous owner keeps the original all-or-nothing validation.
+export function observedBatch(obj,p,known,idFactory,now){
+ const validate=(updates,id)=>resultCommands({updates},p.candidates,p.latest,known,id,now,p.playerEvidence);
+ const rows=obj.updates;
+ if(!Array.isArray(rows)||rows.length<2||rows.length>p.candidates.length)return validate(rows,idFactory);
+ const owners=new Set();
+ for(const row of rows){
+  const owner=p.candidates.find(g=>g.id===row?.goalId)?.npcId;
+  if(!owner||owners.has(owner)||!Array.isArray(row.memories)||
+     row.memories.some(m=>!Array.isArray(m?.npcIds)||m.npcIds.some(id=>id!==owner)))return validate(rows,idFactory);
+  owners.add(owner);
+ }
+ // Preflight without allocating real IDs. Never split an owner's step, memory and goal.
+ let failure;
+ const accepted=rows.filter(row=>{
+  try{validate([row],()=>null);return true;}
+  catch(err){failure=err;return false;}
+ });
+ const commands=validate(accepted,idFactory);
+ if(failure&&!commands.length)throw failure;
+ return commands;
+}
 export function motiveHandler({idFactory=uid,random=Math.random,clock=()=>Date.now(),isCurrent=()=>true}={}){return {
  prepare(j,e){const p=prepareMotive(e,j,isCurrent(j));if(!p)return {skip:true}; // A historical scene cannot create speculative goals/offscreen actions under the existing rule.
- if(!isCurrent(j)&&!p.candidates.length&&!p.discovery.some(n=>!validPropensity(n.motivePropensity)))return {skip:true};return p;},parse(raw){// Some models wrap their single JSON object in an explicit reasoning block.
- const body=String(raw??'').replace(/^\s*<think>[\s\S]*?<\/think>\s*/i,'');
- // Remove trailing commas only outside quoted strings. Still reject partial or duplicate objects.
- const normalized=body.replace(/"(?:[^"\\]|\\.)*"|,(?=\s*[}\]])/g,(t,i)=>{
-  if(t!==',')return t;
-  let prev=i-1;while(prev>=0&&/\s/.test(body[prev]))prev--;
-  return prev>=0&&/["}\]0-9el]/.test(body[prev])?'':t;
- });
- return extractModelObject(normalized,o=>Array.isArray(o?.updates));},apply(e,j,obj,p){if(p.skip)return;const s={world:j.world,story:j.story};requireThat(available(e,s),'Модуль недоступен.');const live=scopedGoals(e.library,s),world=e.library.worlds.find(w=>w.id===j.world),known=new Set(p.knownIds);requireThat(p.contextNpcs.every(n=>world.npcs.some(x=>x.id===n.id&&['name','aliases','character','speech'].every(k=>isDeepEqual(x[k],n[k])))),'Участники изменились.');
+ if(!j.recoverOnce&&!j.previousParseError&&!isCurrent(j)&&!p.candidates.length&&!p.discovery.some(n=>!validPropensity(n.motivePropensity)))return {skip:true};p.systemPrompt+=formatRule(j.previousParseError);
+ return p;},parse:parseMotive,apply(e,j,obj,p){if(p.skip)return;const s={world:j.world,story:j.story};requireThat(available(e,s),'Модуль недоступен.');const live=scopedGoals(e.library,s),world=e.library.worlds.find(w=>w.id===j.world),known=new Set(p.knownIds);requireThat(p.contextNpcs.every(n=>world.npcs.some(x=>x.id===n.id&&['name','aliases','character','speech'].every(k=>isDeepEqual(x[k],n[k])))),'Участники изменились.');
  const relevantOwners=new Set([...p.candidates,...p.offscreen].map(g=>g.npcId).concat(p.discovery.map(n=>n.id)));
  if(p.review)relevantOwners.add(p.review.proposal.npcId);
  requireThat(isDeepEqual(live.filter(g=>relevantOwners.has(g.npcId)),p.snapshot.filter(g=>relevantOwners.has(g.npcId))),'Данные намерений изменились.');
- const commands=resultCommands(obj,p.candidates,p.latest,known,idFactory,clock());let assignments=[];try{assignments=initialPropensities(obj,p.discovery);}catch{/* invalid propensity block independent of valid observed results */}for(const a of assignments){const n=world.npcs.find(x=>x.id===a.npcId);if(n&&!validPropensity(n.motivePropensity))n.motivePropensity=a.value;}
+ const commands=observedBatch(obj,p,known,idFactory,clock());let assignments=[];try{assignments=initialPropensities(obj,p.discovery);}catch{/* invalid propensity block independent of valid observed results */}for(const a of assignments){const n=world.npcs.find(x=>x.id===a.npcId);if(n&&!validPropensity(n.motivePropensity))n.motivePropensity=a.value;}
  const current=isCurrent(j),slot=e.motiveSeen?.find(x=>sameScope(x,s));
  const reviewed=p.review && slot && isDeepEqual(slot.pending,p.review);
  if(slot?.pending&&current&&!p.review&&slot.pending.anchor.index<j.anchor.index)delete slot.pending;
@@ -121,9 +155,21 @@ export function captureMotive(e,{info,chat,messages,reason,idFactory=uid,clock=(
  const next={...s,anchor:a,...(prior?.pending?{pending:prior.pending}:{})};
  if(!a)return 0;if(reason==='resume'||!available(e,s)){e.motiveSeen=current.filter(x=>!sameScope(x,s));e.motiveSeen.push(next);return 0;}if(prior&&isDeepEqual(prior.anchor,a)||current.some(x=>sameScope(x,s)&&isDeepEqual(x.anchor,a)))return 0;
  e.motiveSeen=current.filter(x=>!sameScope(x,s));e.motiveSeen.push(next);if((e.library.motives?.journal??[]).some(j=>sameScope(j,s)&&j.source.index===a.index&&j.source.fingerprint===a.fingerprint))return 0;
+ // Retry only the immediately preceding failed turn, once, within this story.
+ // The historical handler may stage a proposal, but only a current review can roll.
+ const retry=reason==='append'&&prior&&!next.pending&&e.jobs.find(x=>
+  x.kind==='motive'&&x.status==='failed'&&x.attempt===1&&!x.recoverOnce&&
+  ['request','parse'].includes(x.errorStage)&&sameScope(x,s)&&x.generation===e.generation&&
+  x.anchor.index<a.index&&isDeepEqual(x.anchor,prior.anchor)&&
+  marks.get(x.anchor.index)?.prefix===x.anchor.prefix);
+ if(retry){
+  if(retry.errorStage==='parse')retry.previousParseError=retry.error;
+  retry.status='ready';retry.recoverOnce=true;
+  delete retry.errorStage;delete retry.error;
+ }
  const snapshot=chat.slice(0,a.index+1),end=relevantMessages(snapshot).length;const source={offset:0,messages:copy(messages.slice(0,end))};const j={id:idFactory(),kind:'motive',...s,anchor:a,chat:copy(snapshot),source,player,generation:e.generation,status:'ready',attempt:0,created:clock()};
  // Keep each queued observation; skip locally if no candidate remains when it reaches the transport.
- if(!next.pending&&!prepareMotive(e,j,false)&&!e.jobs.some(x=>(x.kind==='scan'||(x.kind==='motive'&&x.status==='running'))&&sameScope(x,s)))return 0;e.jobs.push(j);return 1;}
+ if(!retry&&!next.pending&&!prepareMotive(e,j,false)&&!e.jobs.some(x=>(x.kind==='scan'||(x.kind==='motive'&&x.status==='running'))&&sameScope(x,s)))return 0;e.jobs.push(j);return 1;}
 export function motiveSourceValid(j,chat){const a=fingerprints(chat).get(j.anchor.index);return !!a&&a.fingerprint===j.anchor.fingerprint&&a.prefix===j.anchor.prefix;}
 export function motiveIsCurrent(j,chat){return isDeepEqual(j.anchor,anchor(chat))&&relevantMessages(chat.slice(j.anchor.index+1)).length===0;}
 export function injectionMotives(e,info,chat){const w=worldFor(e.library,info),s={world:w?.id,story:info.story};const blocked=new Set();const journal=(e.library.motives?.journal??[]).filter(j=>sameScope(j,s));const fs=journal.length?fingerprints(chat):null;const bad=journal.filter(j=>(!fs.has(j.source.index)||fs.get(j.source.index).fingerprint!==j.source.fingerprint||j.source.prefix&&fs.get(j.source.index).prefix!==j.source.prefix));if(bad.length){const cutoff=Math.min(...bad.map(j=>j.source.index));for(const j of e.library.motives.journal.filter(j=>sameScope(j,s)&&j.source.index>=cutoff))for(const u of j.undo)if(u.kind==='memory')blocked.add(u.id);}
